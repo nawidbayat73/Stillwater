@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import struct
 
+
 def assemble(base, target):
     raw = base.read_bytes()
     size, magic = struct.unpack_from("<Q4s", raw, len(raw)-12)
@@ -24,7 +25,8 @@ def assemble(base, target):
         files[path] = (offset, length, digest, flag)
     game = Path(__file__).resolve().parent/"game"
     scenery = ("ufer", "sturm", "landfall", "launch", "chapter1", "chapter2", "chapter3", "rigel_medic",
-               "chapter4", "chapter5", "chapter7", "instruments", "coastal_props", "coastal_street")
+               "chapter4", "chapter5", "chapter7", "instruments", "coastal_props", "coastal_street","weather_boat","weather_bay","weather_storm","weather_nature",
+               *(f"weather{n}" for n in range(1,8)))
     for model in scenery:
         for suffix in ("glb", "json"):
             name = f"scenery/{model}.{suffix}"
@@ -34,20 +36,37 @@ def assemble(base, target):
         for map_suffix in (".jpg", "_n.jpg"):
             if not (game/f"finish/{kind}{map_suffix}").is_file():
                 raise FileNotFoundError(f"Build photographic materials first: missing {kind}{map_suffix}")
-    content = bytearray(pack[:table])
+    # A previous release can also be the base. Compact the live entries so each
+    # published revision contains one copy of each resource.
+    def contents(name):
+        offset, length, _, _ = files[name]
+        return pack[origin + offset:origin + offset + length]
+
+    if "main.tscn.remap" in files:
+        old_scene = re.search(rb'path="([^"]+)"', contents("main.tscn.remap"))[1]
+    else:
+        old_scene = re.search(rb'ext_resource type="PackedScene" path="([^"]+)"', contents("main.tscn"))[1]
+    if old_scene.removeprefix(b"res://").decode() not in files:
+        raise ValueError("The original scene is missing from the base")
+    overlays = {f.relative_to(game).as_posix(): f for f in game.rglob("*") if f.is_file()}
+    content = bytearray(pack[:origin])
+    source_files = files
+    files = {}
     def add(name, data):
         content.extend(bytes(-len(content) % 16))
         files[name] = (len(content)-origin, len(data), hashlib.md5(data).digest(), 0)
         content.extend(data)
-    offset, length, _, _ = files.pop("main.tscn.remap")
-    remap = pack[origin+offset:origin+offset+length].decode()
-    old_scene = re.search(r'path="([^"]+)"', remap)[1]
-    for file in sorted(game.rglob("*")):
-        if file.is_file():
-            data = file.read_bytes()
-            if file.name == "main.tscn":
-                data = data.replace(b"__BASE_SCENE__",old_scene.encode())
-            add(file.relative_to(game).as_posix(),data)
+    for name, (entry_offset, entry_length, digest, flag) in sorted(source_files.items()):
+        if name in overlays or name == "main.tscn.remap":
+            continue
+        content.extend(bytes(-len(content) % 16))
+        files[name] = (len(content)-origin, entry_length, digest, flag)
+        content.extend(pack[origin+entry_offset:origin+entry_offset+entry_length])
+    for name, file in sorted(overlays.items()):
+        data = file.read_bytes()
+        if name == "main.tscn":
+            data = data.replace(b"__BASE_SCENE__", old_scene)
+        add(name, data)
     table = len(content)
     content.extend(struct.pack("<I", len(files)))
     for name,(offset,length,digest,flag) in sorted(files.items()):

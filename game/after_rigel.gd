@@ -32,6 +32,10 @@ var subtitle: Label
 var panel: PanelContainer
 var crosshair: Label
 var audio: AudioStreamPlayer3D
+var boots: AudioStreamPlayer3D
+var stride_distance:=0.0
+var step_index:=0
+var foot_samples: Dictionary={}
 var phase_label: Label3D
 var phase_lamps: Array[OmniLight3D]=[]
 var phase_colors: Array[Color]=[]
@@ -69,7 +73,7 @@ func _ready() -> void:
 		chapter=clampi(int(slot.get_value("campaign","chapter",0)),0,3)
 		task=int(slot.get_value("campaign","task",0))
 		finds=slot.get_value("campaign","finds",{})
-	build(chapter)
+	build(chapter,slot)
 
 func make_player() -> void:
 	body=CharacterBody3D.new()
@@ -95,6 +99,12 @@ func make_player() -> void:
 	torch.light_energy=1.72
 	torch.spot_range=15
 	torch.spot_angle=35
+	boots=AudioStreamPlayer3D.new()
+	body.add_child(boots)
+	boots.position.y=.12
+	boots.unit_size=2.0
+	boots.volume_db=-12
+	if AudioServer.get_bus_index("SFX")>=0: boots.bus="SFX"
 	audio=AudioStreamPlayer3D.new()
 	add_child(audio)
 
@@ -308,7 +318,7 @@ func control(id: String, pos: Vector3, title: String, hint: String) -> void:
 	plaque(title,pos+Vector3(0,1.37,.18),24)
 	plate(id,pos+Vector3(0,1.02,.482),hint)
 
-func build(index: int) -> void:
+func build(index: int, slot: ConfigFile = null) -> void:
 	if is_instance_valid(area):
 		remove_child(area)
 		area.free()
@@ -320,6 +330,7 @@ func build(index: int) -> void:
 	light.shadow_enabled=true
 	light.directional_shadow_max_distance=42
 	actions.clear()
+	aim=""
 	scene_data.clear()
 	phase_lamps.clear()
 	phase_colors.clear()
@@ -340,8 +351,18 @@ func build(index: int) -> void:
 	finish_title=""
 	digits=[0,0,0]
 	chapter=index
+	if slot:
+		badges=slot.get_value("campaign","valves",{})
+		past=slot.get_value("campaign","past",false)
+		played=chapter==1 and task>=2
+		story_index=clampi(int(slot.get_value("campaign","conversation",0)),0,5)
+		var saved_digits: Variant=slot.get_value("campaign","dials",[0,0,0])
+		if saved_digits is Array and saved_digits.size()==3:
+			for i in 3: digits[i]=clampi(int(saved_digits[i]),0,9)
+		escaped_ward=slot.get_value("campaign","quay",false)
 	body.position=Vector3(0,.10,10)
 	body.rotation=Vector3.ZERO
+	stride_distance=0.0
 	body.velocity=Vector3.ZERO
 	camera.rotation=Vector3.ZERO
 	camera.far=95
@@ -353,7 +374,12 @@ func build(index: int) -> void:
 		2: shore(false)
 		3:
 			if task>=4: core()
-			else: shore(true)
+			else:
+				shore(true)
+				if escaped_ward:
+					body.position=Vector3(7,.13,-16.86)
+					surge=clampf(float(slot.get_value("campaign","surge",0)),0,65)
+					wet=true
 	hud_refresh()
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	save()
@@ -387,6 +413,12 @@ func cave() -> void:
 	world_env.fog_density=.027
 	world_env.fog_light_color=Color("#405655")
 	light.light_energy=.31
+	var pump_set:=shore_art.attach("weather4",area,true)
+	scene_data.flywheel=pump_set.find_child("PumpFlywheel",true,false)
+	scene_data.inlet=pump_set.find_child("InletIndex",true,false)
+	scene_data.bypass=pump_set.find_child("BypassIndex",true,false)
+	for id in ["inlet","bypass"]:
+		scene_data[id].rotation.z=.76 if badges.get(id,task>=2) else -.76
 	var kit:=shore_art.attach("chapter4",area,true)
 	scene_data.front=moveable(kit,"TideGate",Vector3(7.1,2.25,.23))
 	scene_data.shutter=moveable(kit,"PressureGate",Vector3(7.1,2.60,.27))
@@ -418,6 +450,8 @@ func moveable(kit: Node3D, id: String, size: Vector3) -> Node3D:
 func station() -> void:
 	set_atmosphere()
 	var kit:=shore_art.attach("chapter5",area,false)
+	var record:=shore_art.attach("weather5",area,false)
+	scene_data.reels=[record.find_child("TapeSupply",true,false),record.find_child("TapeTakeup",true,false)]
 	for part in kit.get_children():
 		if part is OmniLight3D:
 			phase_lamps.append(part)
@@ -464,6 +498,9 @@ func shore(storm: bool) -> void:
 	body.rotation.y=-PI/2-.13
 
 	var waterfront:=shore_art.attach("ufer",area,storm)
+	coast.place_shore_nature(area,shore_art.layouts["ufer"])
+	shore_art.attach("weather6",area,storm)
+	shore_art.headlands(area,true)
 	if waterfront==null:
 		say_line("Die Uferstraße konnte nicht geladen werden.",8)
 		return
@@ -473,9 +510,14 @@ func shore(storm: bool) -> void:
 	shore_art.play_loop(area,"coast",Vector3(-11,.6,-23.2),-21 if storm else -25)
 	if storm:
 		shore_art.play_loop(area,"rain",Vector3(3,3,0),-24)
+		if not base.preferences.settings.reduced:
+			preload("res://weather_rain.gd").street(area,Vector3.ZERO,74,7.6,5600)
+			preload("res://weather_rain.gd").street(area,Vector3(0,0,-20),76,4.0,2300)
 	var van:=old_mesh("minivan",Vector3(-36.31,.025,3.26),-PI/2,.88,true)
 	van.name="Lieferwagen"
 	if storm:
+		var bell_set:=shore_art.attach("weather_storm",area,true)
+		scene_data.storm_bell=bell_set.find_child("StormBell",true,false)
 		var overlay_set:=shore_art.attach("sturm",area,true)
 		if overlay_set==null:
 			say_line("Die Flutkulisse konnte nicht geladen werden.",8)
@@ -522,6 +564,9 @@ func core() -> void:
 	world_env.fog_density=.025
 	world_env.fog_light_color=Color("#455e62")
 	body.position=Vector3(0,.1,8.8)
+	var optic:=shore_art.attach("weather7",area,true)
+	scene_data.drum=optic.find_child("FresnelDrum",true,false)
+	scene_data.emitter=optic.find_child("FresnelEmitter",true,false)
 	var kit:=shore_art.attach("chapter7",area,true)
 	scene_data.outer_ring=kit.find_child("FieldOuter",true,false)
 	scene_data.inner_ring=kit.find_child("FieldInner",true,false)
@@ -532,7 +577,7 @@ func core() -> void:
 	for i in 3:
 		var pos:=Vector3(-3.44+i*1.54,0,-6.7)
 		control("digit"+str(i),pos,"SPUR "+str(i+1),"Ziffer weiterdrehen")
-		scene_data["value"+str(i)]=plaque("0",pos+Vector3(0,1.76,.18),39)
+		scene_data["value"+str(i)]=plaque(str(digits[i]),pos+Vector3(0,1.76,.18),39)
 	control("first",Vector3(1.61,0,-6.7),"NULLSIGNAL","Ursprungssignal senden")
 	control("echo",Vector3(4.7,0,-6.7),"ECHOARCHIV","Aufgezeichnete Spuren nachschlagen")
 	say_line("Mara? · Elias. Komm näher. Öffne die Grenze nur dieses eine Mal.",6)
@@ -572,6 +617,12 @@ func save() -> void:
 	slot.set_value("campaign","chapter",chapter)
 	slot.set_value("campaign","task",task)
 	slot.set_value("campaign","finds",finds)
+	slot.set_value("campaign","valves",badges)
+	slot.set_value("campaign","past",past)
+	slot.set_value("campaign","conversation",story_index)
+	slot.set_value("campaign","dials",digits)
+	slot.set_value("campaign","quay",escaped_ward)
+	slot.set_value("campaign","surge",surge)
 	slot.save(SAVE)
 
 func advance() -> void:
@@ -600,6 +651,7 @@ func act(id: String) -> void:
 		"inlet","bypass":
 			if task==1:
 				badges[id]=not badges.get(id,false)
+				scene_data[id].rotation.z=.76 if badges[id] else -.76
 				say_line(("Zulauf geschlossen." if badges[id] else "Zulauf geöffnet.") if id=="inlet" else ("Umlauf geöffnet." if badges[id] else "Umlauf geschlossen."))
 		"pump":
 			if task==1:
@@ -734,11 +786,12 @@ func archive_scene() -> void:
 	played=true
 	say_line("P6-08  /  17.11.1998\nDer erwachsene Mann trägt Elias’ Jacke. Er klopft zweimal und blickt in die Kamera.",8.5)
 	play_sound("tracking",actor.global_position,-2)
-	await get_tree().create_timer(8.5).timeout
-	if not is_instance_valid(film): return
+
+func finish_film() -> void:
 	film.queue_free()
 	film=null
-	actor.queue_free()
+	film_target.queue_free()
+	film_target=null
 	footage.hide()
 	hud_box.show()
 	crosshair.show()
@@ -798,6 +851,7 @@ func dismiss() -> void:
 		ending_light.light_energy=2.27
 		scene_data.outer_ring.show()
 		scene_data.inner_ring.show()
+		scene_data.emitter.show()
 		scene_data.inner_ring.scale=Vector3.ONE
 		hud_box.show()
 		crosshair.show()
@@ -851,6 +905,7 @@ func update_ending(delta: float) -> void:
 			inner.scale=Vector3.ONE*lerpf(1.0,.13,fade)
 			outer.visible=fade<.95
 			inner.visible=fade<.88
+			scene_data.emitter.visible=fade<.88
 		"rising":
 			start=Vector3(-6.03,2.05,5.42)
 			finish=Vector3(-5.20,1.95,4.22)
@@ -901,6 +956,12 @@ func _physics_process(delta: float) -> void:
 	body.velocity.z=move.z
 	body.velocity.y-=delta*17
 	body.move_and_slide()
+	if body.is_on_floor():
+		var actual:=body.get_position_delta()
+		stride_distance+=Vector2(actual.x,actual.z).length()
+		if stride_distance>(1.32 if speed>3.0 else 1.08):
+			stride_distance=0.0
+			play_footstep()
 	if body.position.y< -3:
 		body.position=Vector3(0,.15,9)
 		body.velocity=Vector3.ZERO
@@ -913,12 +974,45 @@ func _physics_process(delta: float) -> void:
 	prompt_box.visible=actions.has(aim)
 	prompt.text=("%s   ·   "%base.preferences.key_labels.interact+actions[aim]) if actions.has(aim) else ""
 
+func ground_sound(at: Vector3) -> String:
+	if chapter==1 or (chapter==3 and task>=4): return "steel"
+	if chapter==0:
+		if at.x>=3.65 and at.x<=6.05 and at.z< -2.0: return "wood"
+		return "water" if task>=3 and at.z< -23 and absf(at.x)<3.35 else "gravel"
+	if chapter==3 and task==3 and absf(at.z)<4.0 and scene_data.street_water.position.y>.055:
+		return "water"
+	if absf(at.z)>6.7 and absf(at.z)<15.2:
+		for house_x in [-25,-9,7,25]:
+			if absf(at.x-house_x)<4.0: return "wood"
+	return "road"
+
+func play_footstep() -> void:
+	var surface:=ground_sound(body.position)
+	var variants: Array[int]=[0,2,1,3,2,0,3,1]
+	var key: String="step_%s_%d"%[surface,variants[step_index]]
+	if not foot_samples.has(key):
+		foot_samples[key]=load("res://assets/audio/"+key+".wav")
+	boots.stream=foot_samples[key]
+	boots.pitch_scale=1.02 if step_index%2==0 else .97
+	boots.play()
+	step_index=(step_index+1)%variants.size()
+
 func _process(delta: float) -> void:
 	if is_instance_valid(ending_camera):
 		update_ending(delta)
 		return
 	if area==null or is_instance_valid(panel): return
 	clock+=delta
+	if not base.preferences.settings.reduced:
+		if chapter==0 and task>=2:
+			scene_data.flywheel.rotate_z(delta*2.9)
+		elif chapter==1 and past:
+			scene_data.reels[0].rotate_z(delta*1.72)
+			scene_data.reels[1].rotate_z(delta*1.38)
+		elif scene_data.has("storm_bell"):
+			scene_data.storm_bell.rotation.z=sin(clock*2.35)*(.065+.12*smoothstep(0,45,surge))
+		elif scene_data.has("drum"):
+			scene_data.drum.rotate_y(delta*.26)
 	subtitle_left-=delta
 	subtitle_box.visible=subtitle_left>0 and bool(base.preferences.settings.subtitles)
 	if is_instance_valid(film) and is_instance_valid(film_target):
@@ -928,6 +1022,8 @@ func _process(delta: float) -> void:
 			film.look_at(film_target.global_position+Vector3(0,1.28,0))
 		if film_time>3.4:
 			film_target.pose("turn",.69)
+		if film_time>=8.5:
+			finish_film()
 	if chapter==0 and surge>=0 and task==2:
 		var previous:=surge
 		surge+=delta
@@ -953,14 +1049,24 @@ func _process(delta: float) -> void:
 			actor.pose("walk",.58)
 	if chapter==3 and scene_data.has("street_water") and task==3:
 		surge+=delta
-		if absf(body.position.x-7)<1.30 and body.position.z< -15.40 and body.position.z> -17.2:
+		if not escaped_ward and absf(body.position.x-7)<1.30 and body.position.z< -15.40 and body.position.z> -17.2:
 			escaped_ward=true
+			save()
 		scene_data.street_water.position.y=minf(.51,-.09+surge*.014)
 		if surge>58 and body.position.z> -15 and not wet:
 			wet=true
 			escaped_ward=true
 			body.position=Vector3(7,.13,-16.86)
+			save()
 			say_line("Elias · Jemand hat mich am Ärmel aufs Trockene gezogen. Zwei Schläge aus der Dunkelheit.",7)
 	if scene_data.has("inner_ring"):
 		scene_data.inner_ring.rotation.y=clock*.52
 		scene_data.outer_ring.rotation.z=clock*.24
+
+func _exit_tree() -> void:
+	if is_instance_valid(boots):
+		boots.stop()
+		boots.stream=null
+	if is_instance_valid(audio):
+		audio.stop()
+		audio.stream=null

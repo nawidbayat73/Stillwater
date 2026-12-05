@@ -21,6 +21,10 @@ func run() -> void:
 	root.add_child(game)
 	await frames(8)
 	assert_ok(is_instance_valid(game.offer),"entry button on original home screen")
+	var current_version:=false
+	for label in game.original.interface.overlay.find_children("*","Label",true,false):
+		current_version=current_version or label.text.begins_with("KAPITEL I–VII")
+	assert_ok(current_version,"main menu identifies the seven-chapter edition")
 	game.original.command("credits")
 	await frames(3)
 	var credit:=false
@@ -39,6 +43,8 @@ func run() -> void:
 	late.act("inlet")
 	late.act("bypass")
 	late.act("pump")
+	assert_ok(late.scene_data.inlet.rotation.z>0 and late.scene_data.bypass.rotation.z>0,"both physical valve indicators match the solved state")
+	assert_ok(late.ground_sound(Vector3(4.7,0,-12))=="wood" and late.ground_sound(Vector3(-3.2,0,-12))=="gravel","wood walkway and cave floor have distinct footfalls")
 	late.act("receiver")
 	await frames(195)
 	assert_ok(late.task==3 and late.scene_data.shutter.position.y<1.4,"Drowned closes floodgate")
@@ -46,6 +52,9 @@ func run() -> void:
 	late.act("coupler")
 	late.act("phase")
 	assert_ok(late.chapter==1 and late.past and late.scene_data.rubble.position.y>4,"phase changes physical passage")
+	var old_angle: float=late.scene_data.reels[0].rotation.z
+	await frames(9)
+	assert_ok(late.scene_data.reels[0].rotation.z!=old_angle,"archive spools run in 1998")
 	late.act("server_spool")
 	late.act("archive")
 	await frames(545)
@@ -53,6 +62,9 @@ func run() -> void:
 	late.act("station_end")
 	assert_ok(late.chapter==1,"exit requires the current reality")
 	late.act("phase")
+	old_angle=late.scene_data.reels[0].rotation.z
+	await frames(9)
+	assert_ok(is_equal_approx(late.scene_data.reels[0].rotation.z,old_angle),"archive spools stop in 2026")
 	late.act("station_end")
 	var town: Node = late.area.get_node("Uferstrasse")
 	assert_ok(late.chapter==2 and town.find_child("Ward",true,false)!=null and town.find_child("Cafe",true,false)!=null,
@@ -80,4 +92,10 @@ func run() -> void:
 		late.epilogue(id)
 		late.dismiss()
 		assert_ok(late.finds.get("ending_"+id,false),"epilogue "+id)
+	game.queue_free()
+	await process_frame
+	await process_frame
+	# Let the audio mixer release the last playing sample before quitting a fixed-FPS run.
+	OS.delay_msec(85)
+	await process_frame
 	quit()

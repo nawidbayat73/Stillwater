@@ -73,8 +73,8 @@ def mat(name):
     bsdf.inputs["Base Color"].default_value=(*color,1)
     bsdf.inputs["Roughness"].default_value=rough
     bsdf.inputs["Metallic"].default_value=metal
-    if name=="glazing":
-        bsdf.inputs["Alpha"].default_value=.29
+    if name in ("glazing","optic_prism"):
+        bsdf.inputs["Alpha"].default_value=.29 if name=="glazing" else .42
         material.surface_render_method="DITHERED"
     if texture.is_file():
         node=tree.nodes.new("ShaderNodeTexImage")

@@ -87,6 +87,9 @@ func run() -> void:
 	await walk(player,Vector3(36.62,5.43,-52.92),Vector3(36.62,5.43,-55.21),true,"II · locked keeper door")
 	await walk(player,Vector3(67.94,2.62,-25.28),Vector3(70.51,2.62,-25.28),true,"III · RIGEL cargo container")
 	await walk(player,Vector3(76.58,5.46,-41.60),Vector3(76.58,5.46,-43.50),true,"III · closed bridge door")
+	host.direction.look_and_lighting("play",3,13,Vector3(75,6,-45))
+	await frames(5)
+	await walk(player,Vector3(75.69,5.51,-45.90),Vector3(75.69,5.51,-47.47),true,"III · engine order telegraph")
 	host.open_late()
 	later=host.current
 	var walker: CharacterBody3D=later.body
@@ -95,10 +98,12 @@ func run() -> void:
 	later.act("ebb")
 	await walk(walker,Vector3(0,.10,6.5),Vector3(0,.10,2.3),false,"IV · open tide gate")
 	await walk(walker,Vector3(4.86,.11,-17.04),Vector3(6.79,.11,-17.04),true,"IV · walkway handrail")
+	await walk(walker,Vector3(-3.64,.10,-4.75),Vector3(-3.64,.10,-6.76),true,"IV · pressure pump housing")
 	later.task=1
 	later.build(1)
 	await frames(7)
 	await walk(walker,Vector3(0,.10,-4.8),Vector3(0,.10,-10.45),true,"V · collapsed bulkhead in 2026")
+	await walk(walker,Vector3(-.25,.10,-6.53),Vector3(-1.85,.10,-6.53),true,"V · recording trolley")
 	later.act("phase")
 	await walk(walker,Vector3(0,.10,-4.8),Vector3(0,.10,-10.45),false,"V · intact passage in 1998")
 	await walk(walker,Vector3(-1.45,.10,-1.37),Vector3(-4.30,.10,-1.37),true,"V · laboratory partition")
@@ -107,6 +112,7 @@ func run() -> void:
 	await frames(7)
 	await walk(walker,Vector3(9.99,.1,-5.66),Vector3(9.99,.1,-8.62),true,"VI · front wall and window of house Ward")
 	await walk(walker,Vector3(-20.97,.10,-6.17),Vector3(-22.35,.10,-6.17),true,"VI · curbside freight")
+	await walk(walker,Vector3(-19.20,.12,3.04),Vector3(-19.20,.12,4.87),true,"VI · covered fish cart")
 	later.task=3
 	later.build(3)
 	await frames(9)
@@ -116,4 +122,10 @@ func run() -> void:
 	await frames(7)
 	await walk(walker,Vector3(0,.10,3.20),Vector3(0,.10,-1.84),true,"VII · resonator guardrail")
 	print(checks," collision checks, ",failures," failures.")
+	host.queue_free()
+	await process_frame
+	await process_frame
+	# Let the audio mixer release the last playing sample before quitting a fixed-FPS run.
+	OS.delay_msec(85)
+	await process_frame
 	quit(1 if failures>0 else 0)

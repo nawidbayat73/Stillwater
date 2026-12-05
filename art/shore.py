@@ -1368,23 +1368,8 @@ def public_realm(region):
 
 
 def tree(m,x,z,height,rnd):
-    side=rnd.uniform(-.32,.32)
-    m.tube((x,-.21,z),(x+side,height,z+.14),.184,"bark",11,.12)
+    m.region.data.setdefault("trees",[]).append([x,z,round(height,3),round(rnd.uniform(0,TAU),4)])
     m.collision((x,1.31,z),(.32,2.62,.32))
-    for i in range(9):
-        t=.24+i*.079
-        y=height*t
-        a=TAU*(i*.38197%1)
-        cx,cz=x+side*t,z+t*.14
-        s=(1-t)*height*.30
-        tips=(cx+s*math.cos(a),y+.12,cz+s*math.sin(a))
-        m.tube((cx,y,cz),tips,.048,"fir",7,.27)
-        for j in range(3):
-            v=j*.30+.29
-            m.blob((cx+(tips[0]-cx)*v,y+height*.035,cz+(tips[2]-cz)*v),
-                (s*.5*(1-v)+.39,height*.091,s*.53*(1-v)+.37),
-                ("leaf_dark","leaf","moss_green")[(i+j)%3],rnd,10,5,.12)
-    m.blob((x+side,height*.91,z+.12),(.48,height*.195,.54),"leaf_dark",rnd,11,6,.13)
 
 
 def grass(m, x,y,z,rnd, size=.5):
@@ -1402,21 +1387,19 @@ def grass(m, x,y,z,rnd, size=.5):
 
 def landscape(region):
     rng=random.Random(9847)
-    cliff=region.mesh("Felsufer und Brandung")
+    rocks=region.data.setdefault("rocks",[])
     for i in range(23):
         x=-67+i*5.91
-        z=-33.9+rng.uniform(-6.8,-.0)
+        z=-33.9+rng.uniform(-6.8,0)
         h=rng.uniform(.50,2.16)+max(0,abs(x)-30)*.15
-        cliff.blob((x,-1.20,z),(6.74,1.3+h,4.58),"cliff",rng,13,7,.19)
+        rocks.append([x,-2.36,z,13.2,2.59+h,8.2,rng.uniform(-.66,.66)])
         for j in range(3):
-            cliff.blob((x+rng.uniform(-2.9,2.9),rng.uniform(-1.2,.1),z+1.9+j*1.6),
-                      (rng.uniform(.88,2.61),rng.uniform(.38,1.22),rng.uniform(.83,2.11)),
-                      "wet_stone" if j%2 else "fieldstone",rng,10,6,.18)
+            rocks.append([x+rng.uniform(-2.9,2.9),rng.uniform(-1.43,-.59),z+1.9+j*1.6,
+                          rng.uniform(2.16,4.87),rng.uniform(1.0,2.48),rng.uniform(1.85,4.33),rng.uniform(-PI,PI)])
     for x in (-43,41):
         for j in range(5):
-            cliff.blob((x+(.4 if x<0 else -.4)*j,1.23+j*.38,-2.7-j*4.12),
-                (rng.uniform(3.69,5.90),rng.uniform(2.69,4.08),3.78),
-                "cliff" if j%2 else "fieldstone",rng,12,6,.22)
+            rocks.append([x+(.4 if x<0 else -.4)*j,-.83,-2.7-j*4.12,rng.uniform(7.5,10.8),
+                          rng.uniform(4.5,6.6)+j*.34,7.56,rng.uniform(-.46,.46)])
     garden=region.mesh("Gärten, Küstenwald und Gräser")
     for i in range(22):
         tree(garden,-55+i*5.2,24.7+rng.uniform(-.9,8.6),rng.uniform(4.69,8.71),rng)

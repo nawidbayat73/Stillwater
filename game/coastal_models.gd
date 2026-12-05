@@ -32,12 +32,18 @@ var materials: Dictionary={}
 var rock_points: Dictionary={}
 
 func install(world: Node3D) -> void:
-	if art.load_set("coastal_props"):
-		var library: PackedScene=art.models["coastal_props"]
+	for id: String in ["coastal_props","weather_nature"]:
+		if not art.load_set(id): continue
+		var library: PackedScene=art.models[id]
 		var contents:=library.instantiate()
 		for view: MeshInstance3D in contents.find_children("*","MeshInstance3D",true,false):
 			models[str(view.name)]=view.mesh
 		contents.free()
+	for i in 2:
+		models["fir_"+str(i)]=models["Fir"+str(i)]
+		models["fir_"+str(i)+"_distance"]=models["Fir"+str(i)+"Far"]
+	for i in 3:
+		models["cliff_"+str(i)]=models["CoastRock"+str(i%2)]
 	var mesh_ids: Dictionary={}
 	for id: String in world.meshes:
 		var mesh: Mesh=world.meshes[id]
@@ -56,6 +62,8 @@ func apply_to(view: MeshInstance3D,id: String,solid: bool) -> void:
 	var replacement: Mesh=models.get(ROCKS.get(id,id))
 	if replacement:
 		fit(view,replacement,old,local)
+	if id=="rv_launch" and replacement:
+		art.attach("weather_boat",view,false)
 	if not solid:
 		return
 	if id.begins_with("fir_") and replacement:
@@ -92,6 +100,44 @@ func apply_to(view: MeshInstance3D,id: String,solid: bool) -> void:
 			# Only the upright posts reach the ground under the light or the sign.
 			area=AABB(Vector3(-.14,0,-.14),Vector3(.28,minf(old.size.y,2.2),.28))
 		add_box(parent,area,local)
+
+func place_shore_nature(area: Node3D, layout: Dictionary) -> void:
+	var grove:=Node3D.new()
+	grove.name="Kuestennatur"
+	area.add_child(grove)
+	for i in layout.trees.size():
+		var tree: Array=layout.trees[i]
+		var key: String="Fir"+str(i%2)
+		var height: float=tree[2]
+		var root:=Vector3(tree[0],0,tree[1])
+		var scale_factor: float=height/models[key].get_aabb().size.y
+		var frame:=Transform3D(Basis(Vector3.UP,float(tree[3])).scaled(Vector3.ONE*scale_factor),root)
+		place_lods(grove,key,frame,37.0)
+	for i in layout.rocks.size():
+		var rock: Array=layout.rocks[i]
+		var key: String="CoastRock"+str(i%2)
+		var bounds: AABB=models[key].get_aabb()
+		var ratio:=Vector3(rock[3],rock[4],rock[5])/bounds.size
+		ratio.y=minf(ratio.y,1.25*sqrt(ratio.x*ratio.z))
+		var frame:=Transform3D(Basis(Vector3.UP,float(rock[6]))*Basis.from_scale(ratio),Vector3(rock[0],rock[1],rock[2]))
+		place_lods(grove,key,frame,28.0)
+		# The distant sea stacks are offshore. Give the reachable shore and headland
+		# rocks the same scanned surface collision as their visual geometry.
+		if rock[2]>-30 or absf(rock[0])>38 and rock[2]>-33:
+			var shape:=ConcavePolygonShape3D.new()
+			var faces: PackedVector3Array=models[key+"Far"].get_faces()
+			for j in faces.size(): faces[j]=frame*faces[j]
+			shape.set_faces(faces)
+			add_body(grove,shape,Transform3D.IDENTITY)
+
+func place_lods(parent: Node3D, key: String, frame: Transform3D, distance_limit: float) -> void:
+	for far: bool in [false,true]:
+		var view:=MeshInstance3D.new()
+		view.mesh=models[key+"Far" if far else key]
+		view.transform=frame
+		if far: view.visibility_range_begin=distance_limit
+		else: view.visibility_range_end=distance_limit
+		parent.add_child(view)
 
 func fit(view: MeshInstance3D,replacement: Mesh,old: AABB,local: Transform3D) -> void:
 	var bounds:=replacement.get_aabb()
@@ -145,6 +191,7 @@ func dress_figure(actor: Node3D) -> void:
 				coating.normal_enabled=true
 				coating.normal_scale=.31 if surface=="leather" else .53
 				coating.uv1_scale=Vector3(2.0,2.0,1.0)
+				preload("res://weather_finish.gd").apply(coating,surface)
 				materials[key]=coating
 			view.set_surface_override_material(i,materials[key])
 
@@ -178,5 +225,6 @@ func refinish(mesh: Mesh,id: String) -> void:
 			finish.normal_scale=.46 if settings[0] in ["plaster","metal"] else .67
 			finish.roughness=settings[3]
 			finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			preload("res://weather_finish.gd").apply(finish,settings[0])
 			materials[key]=finish
 		mesh.surface_set_material(index,materials[key])

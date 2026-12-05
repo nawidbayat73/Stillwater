@@ -26,11 +26,13 @@ func _process(_delta: float) -> void:
 	var ui = original.interface
 	if not is_instance_valid(ui.overlay):
 		return
-	if last_overlay == ui.overlay and menu_stamp == original.game_mode and is_instance_valid(offer):
+	if last_overlay == ui.overlay and menu_stamp == original.game_mode:
 		return
 	last_overlay = ui.overlay
 	menu_stamp = original.game_mode
 	for item in ui.overlay.find_children("*","Label",true,false):
+		if menu_stamp=="menu" and item.text=="KAPITEL I–III   /   THE LAST VOYAGE":
+			item.text="KAPITEL I–VII   /   WETTERZEICHEN"
 		if "Sounddesign" in item.text:
 			item.text = item.text.replace("Codex","ECHØ CEO Nawid")
 	if menu_stamp == "menu" or (menu_stamp == "finish" and original.current_chapter()==3):
@@ -65,3 +67,7 @@ func close_late() -> void:
 	original.interface.show()
 	original.process_mode = Node.PROCESS_MODE_INHERIT
 	original.show_menu()
+
+func _exit_tree() -> void:
+	preload("res://weather_finish.gd").maps.clear()
+	preload("res://weather_light.gd").maps.clear()

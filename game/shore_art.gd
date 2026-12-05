@@ -2,7 +2,7 @@ extends RefCounted
 ## Load the authored waterfront meshes while keeping the same chapter interactions.
 
 const DIRECTORY := "res://scenery/"
-const SKY := preload("res://shore_sky.gdshader")
+const WeatherLight := preload("res://weather_light.gd")
 const WATER := preload("res://shore_water.gdshader")
 
 var models := {}
@@ -25,6 +25,7 @@ func load_set(id: String) -> bool:
 		model.free()
 		push_error("Stillwater: Layout fehlt für "+id)
 		return false
+	preload("res://weather_finish.gd").finish_set(model)
 	var scene := PackedScene.new()
 	var result := scene.pack(model)
 	model.free()
@@ -39,7 +40,7 @@ func attach(id: String, area: Node3D, night: bool) -> Node3D:
 	if not load_set(id):
 		return null
 	var model: Node3D = models[id].instantiate()
-	model.name="Sturm" if id=="sturm" else "Uferstrasse"
+	model.name=id if id.begins_with("weather") else ("Sturm" if id=="sturm" else "Uferstrasse")
 	area.add_child(model)
 	var layout: Dictionary=layouts[id]
 	add_colliders(model,layout.colliders)
@@ -59,6 +60,14 @@ func attach(id: String, area: Node3D, night: bool) -> Node3D:
 		fixture.shadow_normal_bias=.82
 		model.add_child(fixture)
 	return model
+
+func headlands(area: Node3D, other_shore: bool) -> void:
+	var land:=attach("weather_bay",area,false)
+	if other_shore:
+		land.rotation.y=1.48
+		land.position=Vector3(32,-.13,0)
+	var rock:=land.find_child("TidalHeadlands",true,false) as MeshInstance3D
+	rock.create_trimesh_collision()
 
 func add_colliders(model: Node3D, recipes: Array) -> void:
 	var static_body:=StaticBody3D.new()
@@ -81,16 +90,10 @@ func point_at(id: String, marker: String) -> Vector3:
 
 func atmosphere(storm: bool) -> Environment:
 	var result:=Environment.new()
-	var dome:=Sky.new()
-	dome.radiance_size=Sky.RADIANCE_SIZE_64
-	var material:=ShaderMaterial.new()
-	material.shader=SKY
-	material.set_shader_parameter("storm",storm)
-	dome.sky_material=material
-	result.sky=dome
+	result.sky=WeatherLight.make_sky(storm,.18 if storm else .68,Color("#b1c6d4") if storm else Color("#fcf4e1"),.65 if storm else 1.27)
 	result.background_mode=Environment.BG_SKY
 	result.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	result.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+	result.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	result.ambient_light_color=Color("#a4bac2") if storm else Color("#d0d8d4")
 	result.ambient_light_energy=.47 if storm else .60
 	result.fog_enabled=true
@@ -113,6 +116,7 @@ func water(parent: Node3D, at: Vector3, size: Vector2, storm: bool, street := fa
 	node.mesh=mesh
 	var material:=ShaderMaterial.new()
 	material.shader=WATER
+	material.set_shader_parameter("sky_map",WeatherLight.maps["squall" if storm else "sundown"])
 	material.set_shader_parameter("wind",1.0 if storm else .24)
 	material.set_shader_parameter("street",street)
 	node.material_override=material

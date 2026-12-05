@@ -2,7 +2,7 @@ extends Node
 ## Stage the original boat sequence and dress chapters I–III without replacing their puzzles.
 
 const Artwork=preload("res://shore_art.gd")
-const SKY=preload("res://landfall_sky.gdshader")
+const WeatherLight=preload("res://weather_light.gd")
 const WATER=preload("res://landfall_water.gdshader")
 
 var game: Node
@@ -21,6 +21,8 @@ var marker: OmniLight3D
 var radio_hint: Callable
 var dock_hint: Callable
 var was_at_sea := false
+var receiver_led: Node3D
+var wind_cups: Node3D
 var reveal_clock := -1.0
 var after_dock := -1.0
 var last_mode := ""
@@ -30,12 +32,14 @@ func mount(host: Node) -> void:
 	game=host
 	add_child(deck)
 	deck.name="LandfallCameras"
-	harbor_env=atmosphere(Color("#9daeb8"),Color("#607d89"),.56,.011)
-	hill_env=atmosphere(Color("#aabbbd"),Color("#728791"),.49,.009)
-	ship_env=atmosphere(Color("#8a9da7"),Color("#596f76"),.53,.010)
+	harbor_env=atmosphere(Color("#9daeb8"),Color("#93a2a3"),.51,.007)
+	hill_env=atmosphere(Color("#aabbbd"),Color("#88949a"),.48,.006,true)
+	ship_env=atmosphere(Color("#8a9da7"),Color("#718791"),.49,.008,true)
 	installed["launch"]=art.attach("launch",game.arrival.launch,false)
 	installed["landfall"]=art.attach("landfall",game.world,false)
 	installed["chapter1"]=art.attach("chapter1",game.world,false)
+	art.attach("weather1",game.world,false)
+	art.headlands(game.world,false)
 	make_arrival_markers()
 	create_overlay()
 	opener=Camera3D.new()
@@ -48,18 +52,18 @@ func mount(host: Node) -> void:
 	game.player.camera.environment=harbor_env
 	var water: ShaderMaterial=game.world.water.material_override
 	water.shader=WATER
+	water.set_shader_parameter("sky_map",WeatherLight.maps["sundown"])
 	water.set_shader_parameter("deep",Color("#284a54"))
 	water.set_shader_parameter("horizon",Color("#6a8184"))
+	receiver_led=game.arrival.launch.find_child("ReceiverLamp",true,false)
+	if is_instance_valid(receiver_led):
+		for old_plate: Label3D in game.arrival.launch.find_children("*","Label3D",true,false):
+			if old_plate.text=="EMPFANG": old_plate.hide()
 	hint_the_receiver()
 
-func atmosphere(ambient: Color,fog: Color,energy: float,density: float) -> Environment:
+func atmosphere(ambient: Color,fog: Color,energy: float,density: float,overcast:=false) -> Environment:
 	var env:=Environment.new()
-	var sky:=Sky.new()
-	var mat:=ShaderMaterial.new()
-	mat.shader=SKY
-	sky.sky_material=mat
-	sky.radiance_size=Sky.RADIANCE_SIZE_64
-	env.sky=sky
+	env.sky=WeatherLight.make_sky(overcast,.66,Color("#d5e0e3") if overcast else Color("#f3ebe4"),.89 if overcast else 1.06)
 	env.background_mode=Environment.BG_SKY
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=ambient
@@ -153,6 +157,8 @@ func _process(delta: float) -> void:
 			finish_intro(false)
 		titles.hide()
 		return
+	if is_instance_valid(wind_cups) and game.game_mode=="play" and not game.preferences.settings.reduced:
+		wind_cups.rotate_y(delta*2.15)
 	var mode:=str(game.game_mode)
 	var original_scene: bool=game.arrival.is_open and mode=="play"
 	var stage:=int(game.progress.stage)
@@ -185,13 +191,19 @@ func look_and_lighting(mode: String,chapter: int,stage: int,at: Vector3) -> void
 	if stage>=7 or at.z< -40 and at.x>8.8:
 		if not installed.has("chapter2"):
 			installed["chapter2"]=art.attach("chapter2",game.world,true)
+			var station:=art.attach("weather2",game.world,false)
+			wind_cups=station.find_child("WindCups",true,false)
 	if stage>=11 or at.x>52:
 		if not installed.has("chapter3"):
 			installed["chapter3"]=art.attach("chapter3",game.world,true)
+			art.attach("weather3",game.world,false)
 			installed["medic"]=art.attach("rigel_medic",game.world,true)
 	if installed.has("medic") and is_instance_valid(installed.medic):
 		installed.medic.visible=game.world.rigel.echo
 	var env:=ship_env if chapter==3 and at.x>55 else (hill_env if chapter==2 and at.z< -37 else harbor_env)
+	if game.player.camera.environment!=env:
+		var water: ShaderMaterial=game.world.water.material_override
+		water.set_shader_parameter("sky_map",WeatherLight.maps["sundown" if env==harbor_env else "squall"])
 	game.player.camera.environment=env
 	game.menu_camera.environment=ship_env if mode=="finish" and chapter==3 else (hill_env if mode=="finish" and chapter==2 else harbor_env)
 	game.world.upper_sky.light_color=Color("#8faebb") if chapter==3 else Color("#a3b8c4")
@@ -201,6 +213,8 @@ func look_and_lighting(mode: String,chapter: int,stage: int,at: Vector3) -> void
 	installed.reflection.position.x=31.11
 	# The marker belongs to the bow and lights only when the crossing is finished.
 	marker.light_energy=1.7 if game.arrival.ready_to_dock() else .0
+	if is_instance_valid(receiver_led):
+		receiver_led.visible=game.arrival.is_open and game.arrival.heard and not game.arrival.ready_to_dock()
 
 func begin_intro() -> void:
 	if game.preferences.settings.reduced:

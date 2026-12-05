@@ -119,4 +119,10 @@ func run() -> void:
 	await route("The west pier is walkable",[Vector2(-20.34,-23.38),Vector2(-20.34,-26.95)])
 	expect(level.body.is_on_floor(),"The pier has continuous collision")
 	print(count," waterfront checks.")
+	game.queue_free()
+	await process_frame
+	await process_frame
+	# Let the audio mixer release the last playing sample before quitting a fixed-FPS run.
+	OS.delay_msec(85)
+	await process_frame
 	quit(1 if failed else 0)

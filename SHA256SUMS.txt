@@ -1,0 +1,3 @@
+4338d9a5a5666d84e6db652fee1a263fcbc06e5f9feb1f9dd98e85462b237d7d  Stillwater-The-Last-Tide.exe
+a3830af1b283c23c75118e3793b627984149b85199cf7f01b94963100cfa1b83  Stillwater-Wetterzeichen-Windows.zip
+a101b1a928a4467a7e0a976d1568a4fe1a9aa5de509de575f3daf6a99b78a47e  Stillwater-Wetterzeichen-Ordnerstruktur.zip
